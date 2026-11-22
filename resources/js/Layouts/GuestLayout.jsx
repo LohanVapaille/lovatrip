@@ -3,6 +3,8 @@ import { Link, usePage } from "@inertiajs/react";
 import { Compass, Headset, LogIn, Luggage, ShoppingCart, Ticket, User as UserIcon } from "lucide-react";
 import BrandMark from "@/Components/BrandMark";
 import CookieConsent from "@/Components/CookieConsent";
+import LovaAppLauncher from "@/Components/Lova/LovaAppLauncher";
+import LovaFooter from "@/Components/Lova/LovaFooter";
 import ConfirmHost from "@/Components/ConfirmDialog";
 import SupportWidget from "@/Components/Support/SupportWidget";
 import { openCookieSettings } from "@/Utils/consent";
@@ -80,6 +82,8 @@ export default function GuestLayout({ children }) {
                             </>
                         )}
 
+                        <LovaAppLauncher />
+
                         {/* Affichage de l'état de connexion / Session */}
                         <div className="flex items-center gap-3 pl-4 border-l border-slate-800 text-xs">
                             {user ? (
@@ -140,6 +144,7 @@ export default function GuestLayout({ children }) {
                         <button type="button" onClick={openCookieSettings} className="font-semibold hover:text-indigo-600">Gérer mes cookies</button>
                     </nav>
                 </div>
+                <LovaFooter />
             </footer>
 
             <CookieConsent />
