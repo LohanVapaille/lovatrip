@@ -12,8 +12,16 @@ export const APP_NAME = "LovaTrip";
 /** Site vitrine de l'écosystème. */
 export const LOVA_HOME_URL = "https://lovaweb.fr";
 
-/** Racine de l'API Lovaweb, sans slash final (VITE_LOVA_API_URL, défaut : production). */
-export const LOVA_API_URL = (import.meta.env.VITE_LOVA_API_URL || "https://lovaweb.fr").replace(/\/+$/, "");
+/**
+ * Racine de l'API Lovaweb, sans slash final (VITE_LOVA_API_URL, défaut : production).
+ * Garde-fou : une URL locale n'est jamais utilisée dans un build de production
+ * (VITE_* est figé au build : un `npm run build` avec le .env local l'aurait embarquée).
+ */
+const configuredApiUrl = import.meta.env.VITE_LOVA_API_URL || "";
+const isLocalUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/i.test(configuredApiUrl);
+export const LOVA_API_URL = (
+    configuredApiUrl && !(import.meta.env.PROD && isLocalUrl) ? configuredApiUrl : "https://lovaweb.fr"
+).replace(/\/+$/, "");
 
 /**
  * Liste de secours, au même format que GET /api/lova-apps, utilisée tant que l'API
