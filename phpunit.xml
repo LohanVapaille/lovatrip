@@ -35,6 +35,10 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <!-- Les tests ne doivent jamais appeler les vraies API de réservation. -->
         <env name="LITEAPI_KEY" value="" force="true"/>
+        <env name="GROQ_API_KEY" value="" force="true"/>
+        <env name="GEMINI_API_KEY" value="" force="true"/>
+        <env name="AI_PROVIDERS" value="groq,gemini" force="true"/>
+        <env name="AI_FREE_DAILY_LIMIT" value="3" force="true"/>
         <env name="LITEAPI_EMBEDDED_CHECKOUT" value="false" force="true"/>
         <env name="DIRECT_BOOKING_ENABLED" value="false" force="true"/>
         <env name="TRAVELPAYOUTS_DRIVE" value="false" force="true"/>

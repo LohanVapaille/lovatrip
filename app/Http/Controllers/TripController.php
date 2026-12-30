@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use App\Models\Trip;
 use App\Models\TripParticipant;
+use App\Services\Trips\StaySchedule;
 use App\Services\Trips\TripPublication;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -229,7 +230,12 @@ class TripController extends Controller
             'origin_longitude' => 'sometimes|nullable|numeric|between:-180,180|required_with:origin_name',
         ]);
 
-        $trip->update($validated);
+        // Les étapes suivent les nouvelles dates du voyage.
+        DB::transaction(function () use ($trip, $validated) {
+            [$oldStart, $oldEnd] = [$trip->start_date, $trip->end_date];
+            $trip->update($validated);
+            app(StaySchedule::class)->moveTrip($trip, $oldStart, $oldEnd);
+        });
 
         // Durée ou voyageurs changés : l'aperçu public (filtres jours / budget) suit.
         if ($trip->isPublished()) {

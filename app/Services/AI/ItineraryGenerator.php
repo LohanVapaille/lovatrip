@@ -2,80 +2,98 @@
 
 namespace App\Services\AI;
 
+use App\Services\AI\Providers\AiProvider;
+use App\Services\AI\Providers\GeminiProvider;
+use App\Services\AI\Providers\GroqProvider;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
-class GeminiItineraryService
+/**
+ * Demande un programme de voyage à l'IA. Plusieurs services gratuits se relaient (AI_PROVIDERS) :
+ * quand l'un est saturé, à court de quota ou mal configuré, le suivant prend la main.
+ */
+class ItineraryGenerator
 {
+    /** Au-delà, on n'entame plus de nouvel essai : le navigateur ou l'hébergeur couperait la requête. */
+    private const MAX_SECONDS = 90;
+
+    /** @return AiProvider[] Services configurés, dans l'ordre de préférence. */
+    public function providers(): array
+    {
+        $known = ['groq' => new GroqProvider(), 'gemini' => new GeminiProvider()];
+
+        return collect(config('services.ai.providers', []))
+            ->map(fn ($name) => $known[$name] ?? null)
+            ->filter(fn (?AiProvider $provider) => $provider?->isConfigured())
+            ->values()
+            ->all();
+    }
+
     public function suggest(array $context): array
     {
-        $apiKey = config('services.gemini.api_key');
+        $providers = $this->providers();
 
-        if (!$apiKey) {
-            throw new RuntimeException('La clé GEMINI_API_KEY n’est pas configurée.');
+        if ($providers === []) {
+            throw new RuntimeException('L’assistant IA n’est pas encore configuré sur ce site.', 503);
         }
 
         $prompt = $this->buildPrompt($context);
-        $models = array_values(array_unique(array_filter(array_merge(
-            [config('services.gemini.model', 'gemini-3.8-flash')],
-            config('services.gemini.fallback_models', []),
-        ))));
-        $lastStatus = null;
+        $needed = $this->expectedTokens($context);
+        $fits = fn (AiProvider $provider) => ($provider->outputBudget($prompt) ?? PHP_INT_MAX) >= $needed;
 
-        // Un modèle saturé, retiré ou trop lent ne bloque pas la génération : on passe au suivant.
-        foreach ($models as $model) {
-            try {
-                // Clé en en-tête : elle n'apparaît pas dans les messages d'erreur ni les logs.
-                $response = Http::timeout((int) config('services.gemini.timeout', 50))
-                    ->withHeaders(['x-goog-api-key' => $apiKey])
-                    ->post('https://generativelanguage.googleapis.com/v1beta/models/' .
-                        urlencode($model) . ':generateContent', [
-                            'contents' => [[
-                                'parts' => [['text' => $prompt]],
-                            ]],
-                            'generationConfig' => [
-                                'temperature' => 0.4,
-                                'responseMimeType' => 'application/json',
-                                // Peu de réflexion : la tâche est surtout de la rédaction, et la réponse arrive bien plus vite.
-                                'thinkingConfig' => ['thinkingLevel' => 'low'],
-                            ],
-                        ]);
-            } catch (ConnectionException $exception) {
-                Log::warning('Gemini ne répond pas', ['model' => $model, 'error' => $exception->getMessage()]);
-                $lastStatus = 504;
-                continue;
-            }
+        // Long voyage : les services dont le quota couperait la réponse passent en dernier recours.
+        $providers = collect($providers)->sortBy(fn ($provider) => $fits($provider) ? 0 : 1)->values();
+        $startedAt = microtime(true);
+        $statuses = [];
 
-            if ($response->successful()) {
-                $text = collect($response->json('candidates.0.content.parts', []))
-                    ->reject(fn ($part) => $part['thought'] ?? false)
-                    ->pluck('text')
-                    ->implode('');
+        foreach ($providers as $provider) {
+            $text = $fits($provider)
+                ? $prompt
+                : $prompt . "\n\nRéponse courte obligatoire : 1 activité par jour, \"description\" à null.";
 
-                $data = json_decode($text, true);
-                if (is_array($data) && isset($data['stays']) && is_array($data['stays'])) {
+            foreach ($provider->models() as $model) {
+                if ($statuses && microtime(true) - $startedAt > self::MAX_SECONDS) {
+                    break 2;
+                }
+
+                try {
+                    $answer = $provider->ask($model, $text);
+                } catch (ConnectionException $exception) {
+                    Log::warning('IA : pas de réponse', ['provider' => $provider->name(), 'model' => $model, 'error' => $exception->getMessage()]);
+                    $statuses[] = 504;
+                    continue;
+                }
+
+                $data = json_decode($answer['text'] ?? '', true);
+                if (is_array($data) && is_array($data['stays'] ?? null)) {
                     return $data;
                 }
 
-                Log::warning('Réponse Gemini inexploitable', ['model' => $model, 'finish' => $response->json('candidates.0.finishReason')]);
-                $lastStatus = 502;
-                continue;
-            }
+                $statuses[] = $answer['text'] === null ? $answer['status'] : 502;
+                Log::warning('IA : réponse inexploitable', ['provider' => $provider->name(), 'model' => $model, 'status' => $answer['status'], 'error' => $answer['error']]);
 
-            $lastStatus = $response->status();
-            Log::warning('Gemini a refusé la requête', ['model' => $model, 'status' => $lastStatus, 'body' => mb_substr($response->body(), 0, 300)]);
-            if (!in_array($lastStatus, [404, 408, 429, 500, 502, 503, 504], true)) {
-                break;
+                // Clé refusée : inutile d'essayer les autres modèles de ce service.
+                if (in_array($answer['status'], [401, 403], true) || str_contains((string) $answer['error'], 'API_KEY_INVALID')) {
+                    break;
+                }
             }
         }
 
-        if (in_array($lastStatus, [503, 504, 429], true)) {
-            throw new RuntimeException('Le service Gemini est temporairement très sollicité. Réessayez dans quelques instants.');
+        if (in_array(429, $statuses, true)) {
+            throw new RuntimeException('L’IA gratuite est très demandée en ce moment. Réessayez dans une minute.', 503);
         }
 
-        throw new RuntimeException('Gemini a refusé la requête (' . ($lastStatus ?? 'inconnu') . ').');
+        throw new RuntimeException('L’IA n’a pas pu répondre. Réessayez dans quelques instants.', 502);
+    }
+
+    /** Longueur probable de la réponse : réflexion, séjours, puis environ 3 activités par jour. */
+    private function expectedTokens(array $context): int
+    {
+        $days = (int) Carbon::parse($context['start_date'])->diffInDays(Carbon::parse($context['end_date'])) + 1;
+
+        return 900 + $days * 330;
     }
 
     private function buildPrompt(array $context): string
@@ -104,6 +122,7 @@ Règles pour les activités :
 - Ne propose JAMAIS une activité déjà prévue ("existing_activities", tous jours confondus), même reformulée : « Canyon de Charyn » et « Randonnée au canyon de Charyn » sont la même sortie. Un même lieu n’apparaît qu’une fois dans tout le voyage, et jamais deux fois le même jour.
 - Si un jour a déjà des activités, complète seulement les moments libres de ce jour.
 - Au maximum 3 activités par jour. Le jour d’un changement d’étape, reste léger (le trajet prend du temps).
+- description : une phrase courte (15 mots au maximum).
 - price = estimation du prix PAR PERSONNE en euros (0 si gratuit, null si inconnu). Ne prétends pas connaître les horaires, prix ou disponibilités exacts.
 - source_url doit être null sauf si tu es certain de l’URL officielle.
 - period parmi : matin, midi, apres_midi, soir, nuit. category parmi : transport, hebergement, camping, repas, visite, loisir, autre.
@@ -113,6 +132,6 @@ Réponse attendue :
 {"stays":[{"id":null,"location_name":"Ville, Pays","latitude":0.0,"longitude":0.0,"arrival_date":"YYYY-MM-DD","departure_date":"YYYY-MM-DD","accommodation_type":"...","accommodation_cost":0,"transport_from_previous":{"mode":"train","duration_minutes":120,"cost":0},"days":[{"date":"YYYY-MM-DD","activities":[{"title":"...","description":"...","period":"matin","category":"visite","price":null,"location_name":"...","source_url":null}]}]}]}
 
 Voyage :
-' . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+' . json_encode($context, JSON_UNESCAPED_UNICODE);
     }
 }

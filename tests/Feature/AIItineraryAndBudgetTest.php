@@ -110,7 +110,7 @@ class AIItineraryAndBudgetTest extends TestCase
             ->assertJsonPath('stays.0.accommodation_cost', null)
             ->assertJsonPath('stays.1.location_name', 'Porto, Portugal');
 
-        Http::assertSent(fn ($request) => str_contains($request['contents'][0]['parts'][0]['text'], '"from": "2027-05-04"'));
+        Http::assertSent(fn ($request) => str_contains($request['contents'][0]['parts'][0]['text'], '"from":"2027-05-04"'));
 
         $this->actingAs($user)->postJson(route('trips.ai-itinerary.store', $trip), ['stays' => $response->json('stays')])->assertOk();
 

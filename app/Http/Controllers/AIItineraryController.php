@@ -6,18 +6,18 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use App\Models\Trip;
 use App\Models\Activity;
 use App\Models\StayTransition;
-use App\Services\AI\GeminiItineraryService;
+use App\Services\AI\ItineraryGenerator;
 use App\Services\AI\ItineraryPlan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Throwable;
+use RuntimeException;
 
 class AIItineraryController extends Controller
 {
     use AuthorizesRequests;
 
-    public function generate(Request $request, Trip $trip, GeminiItineraryService $gemini)
+    public function generate(Request $request, Trip $trip, ItineraryGenerator $generator)
     {
         $this->authorize('update', $trip);
         // Plusieurs modèles peuvent être essayés l'un après l'autre.
@@ -31,11 +31,10 @@ class AIItineraryController extends Controller
         $context = $plan->context($validated['interests'] ?? '');
 
         try {
-            $suggestions = $gemini->suggest($context);
-        } catch (Throwable $exception) {
+            $suggestions = $generator->suggest($context);
+        } catch (RuntimeException $exception) {
             report($exception);
-            $status = str_contains($exception->getMessage(), 'temporairement très sollicité') ? 503 : 502;
-            return response()->json(['message' => $exception->getMessage()], $status);
+            return response()->json(['message' => $exception->getMessage()], $exception->getCode() === 503 ? 503 : 502);
         }
 
         $stays = $plan->normalize($suggestions['stays']);

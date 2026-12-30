@@ -39,6 +39,20 @@ return [
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URL'),
     ],
+    // Assistant IA : services essayés dans l'ordre, ceux sans clé sont ignorés.
+    'ai' => [
+        'providers' => array_values(array_filter(array_map('trim', explode(',', env('AI_PROVIDERS', 'groq,gemini'))))),
+        'rate_limit_per_minute' => env('AI_RATE_LIMIT_PER_MINUTE', 5),
+        // Générations réussies par personne et par jour (les échecs ne comptent pas).
+        'free_daily_limit' => env('AI_FREE_DAILY_LIMIT', 3),
+        'premium_daily_limit' => env('AI_PREMIUM_DAILY_LIMIT', 1000),
+    ],
+    'groq' => [
+        'api_key' => env('GROQ_API_KEY'),
+        'models' => array_values(array_filter(array_map('trim', explode(',', env('GROQ_MODELS', 'openai/gpt-oss-120b,openai/gpt-oss-20b'))))),
+        'tokens_per_minute' => env('GROQ_TOKENS_PER_MINUTE', 8000),
+        'timeout' => env('GROQ_TIMEOUT', 30),
+    ],
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-3.8-flash'),
@@ -47,9 +61,6 @@ return [
             explode(',', env('GEMINI_FALLBACK_MODELS', 'gemini-3.5-flash-lite')),
         ))),
         'timeout' => env('GEMINI_TIMEOUT', 50),
-        'rate_limit_per_minute' => env('GEMINI_RATE_LIMIT_PER_MINUTE', 2),
-        'free_daily_limit' => env('GEMINI_FREE_DAILY_LIMIT', 3),
-        'premium_daily_limit' => env('GEMINI_PREMIUM_DAILY_LIMIT', 1000),
     ],
     'stripe' => [
         'secret' => env('STRIPE_SECRET'),

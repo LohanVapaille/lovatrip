@@ -161,7 +161,7 @@ export default function TripSettingsModal({ trip, visibleTabs, onTabsChange, ini
                                                     onChange={(start_date, end_date) => form.setData((data) => ({ ...data, start_date, end_date }))}
                                                 />
                                                 {(errors.start_date || errors.end_date) && <p className="mt-1 text-xs text-rose-600">{errors.start_date || errors.end_date}</p>}
-                                                <p className="mt-1.5 text-[11px] text-slate-400">Les étapes existantes ne sont pas déplacées automatiquement.</p>
+                                                <p className="mt-1.5 text-[11px] text-slate-400">Les étapes suivent : même durée, tout le voyage se décale ; sinon la première et la dernière s’adaptent.</p>
                                             </div>
                                         </>
                                     )}

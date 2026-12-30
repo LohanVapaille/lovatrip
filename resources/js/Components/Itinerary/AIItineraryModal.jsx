@@ -161,20 +161,9 @@ export default function AIItineraryModal({ trip, onClose, onStored, authenticate
             if (axios.isCancel(requestError)) return;
             const status = requestError.response?.status;
             const serverMessage = requestError.response?.data?.message || "";
-            const readableError = status === 503
-                ? "Le service IA est momentanément très sollicité. Réessayez dans quelques instants."
-                : status === 429
-                    ? "La limite de génération a été atteinte. Réessayez plus tard ou choisissez l'offre Premium."
-                    : status >= 500
-                        ? "Le service IA rencontre un problème temporaire. Réessayez dans quelques instants."
-                        : serverMessage && !serverMessage.toLowerCase().includes("http request")
-                            ? serverMessage
-                            : "Impossible de générer le programme pour le moment. Vérifiez votre connexion puis réessayez.";
-            setError(
-                status === 429 && !requestError.response?.data?.message
-                    ? "Vous avez atteint vos 3 générations gratuites du jour. Revenez demain ou choisissez l'offre Premium."
-                    : readableError,
-            );
+            // Messages rédigés par le serveur pour l'utilisateur ; les autres erreurs restent génériques.
+            const written = [403, 422, 429, 502, 503].includes(status) && serverMessage;
+            setError(written || "Impossible de générer le programme pour le moment. Vérifiez votre connexion puis réessayez.");
         } finally {
             if (abortRef.current === controller) abortRef.current = null;
             setLoading(false);

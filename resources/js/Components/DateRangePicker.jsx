@@ -32,11 +32,11 @@ export default function DateRangePicker({
         () => [0, 1].map((offset) => new Date(month.getFullYear(), month.getMonth() + offset, 1)),
         [month],
     );
-    const min = toDate(minDate);
-    const max = toDate(maxDate);
+    // Comparaison de jours, pas d'instants : le premier et le dernier jour autorisés restent sélectionnables.
+    const isDisabled = (value) => Boolean((minDate && value < minDate.slice(0, 10)) || (maxDate && value > maxDate.slice(0, 10)));
     const choose = (date) => {
-        if ((min && date < min) || (max && date > max)) return;
         const value = toValue(date);
+        if (isDisabled(value)) return;
         if (single) {
             onChange(value, "");
             setIsOpen(false);
@@ -94,7 +94,7 @@ export default function DateRangePicker({
                                 {Array.from({ length: days }, (_, index) => {
                                     const date = new Date(current.getFullYear(), current.getMonth(), index + 1);
                                     const value = toValue(date);
-                                    const disabled = (min && date < min) || (max && date > max);
+                                    const disabled = isDisabled(value);
                                     const selected = value === startDate || (!single && value === endDate);
                                     const inRange = !single && startDate && endDate && value > startDate && value < endDate;
                                     return (

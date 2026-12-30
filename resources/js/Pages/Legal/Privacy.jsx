@@ -40,7 +40,7 @@ export default function Privacy({ legal, sessionCookie, sessionMinutes, affiliat
             </LegalSection>
 
             <LegalSection title="Destinataires">
-                <p>Vos données ne sont jamais vendues. Elles sont transmises uniquement aux prestataires nécessaires : compagnies aériennes et hébergements réservés, Duffel (billets d’avion), Nuitée/LiteAPI (hôtels), Stripe (paiement), notre hébergeur et le service d’envoi d’e-mails. Certains de ces prestataires sont situés hors de l’Union européenne (Royaume-Uni, États-Unis) : les transferts sont encadrés par une décision d’adéquation de la Commission européenne ou par des clauses contractuelles types.</p>
+                <p>Vos données ne sont jamais vendues. Elles sont transmises uniquement aux prestataires nécessaires : compagnies aériennes et hébergements réservés, Duffel (billets d’avion), Nuitée/LiteAPI (hôtels), Stripe (paiement), notre hébergeur et le service d’envoi d’e-mails. Si vous utilisez l’assistant IA, le contenu du voyage (titre, dates, étapes, activités) et votre demande sont envoyés à Groq ou Google (Gemini), sans votre adresse e-mail. Certains de ces prestataires sont situés hors de l’Union européenne (Royaume-Uni, États-Unis) : les transferts sont encadrés par une décision d’adéquation de la Commission européenne ou par des clauses contractuelles types.</p>
             </LegalSection>
 
             <LegalSection title="Vos droits">

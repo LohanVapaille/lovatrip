@@ -39,13 +39,19 @@ class AppServiceProvider extends ServiceProvider
             $user = $request->user();
             $identity = $user?->getAuthIdentifier() ?? $request->ip();
 
+            $premium = (bool) $user?->hasPremiumAccess();
+            $daily = (int) config($premium ? 'services.ai.premium_daily_limit' : 'services.ai.free_daily_limit');
+            $refuse = fn (string $message) => fn ($request, array $headers) => response()->json(['message' => $message], 429, $headers);
+
             return [
-                Limit::perMinute((int) config('services.gemini.rate_limit_per_minute', 2))
-                    ->by('ai-minute:' . $identity),
-                Limit::perDay($user?->hasPremiumAccess()
-                    ? (int) config('services.gemini.premium_daily_limit', 1000)
-                    : (int) config('services.gemini.free_daily_limit', 3))
-                    ->by('ai-day:' . $identity),
+                Limit::perMinute((int) config('services.ai.rate_limit_per_minute'))
+                    ->by('ai-minute:' . $identity)
+                    ->response($refuse('Trop d’essais rapprochés. Réessayez dans une minute.')),
+                // Seules les générations réussies sont décomptées du quota du jour.
+                Limit::perDay($daily)
+                    ->by('ai-day:' . $identity)
+                    ->after(fn ($response) => $response->isSuccessful())
+                    ->response($refuse("Limite du jour atteinte ({$daily} par jour). Revenez demain" . ($premium ? '.' : ' ou passez à l’offre Premium.'))),
             ];
         });
     }
